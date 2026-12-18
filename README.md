@@ -2,43 +2,41 @@
 
 An experimental, open-source reference architecture for combining Java application observability, resource efficiency, energy telemetry, carbon intensity and AI-assisted analysis.
 
-## Motivation
-
-Your AI agent knows your CPU usage. Does it know your Java application's carbon footprint?
+> Your AI agent knows your CPU usage. Does it know your Java application's carbon footprint?
 
 This project explores how an AI agent can use observability data to understand software resource consumption, evaluate efficiency improvements and estimate operational carbon emissions while respecting the limitations of the available measurements.
 
-The entire telemetry infrastructure runs on an Apple M4 laptop, without requiring external hardware or cloud-hosted observability infrastructure.
+The reference telemetry infrastructure runs locally on an Apple M4 laptop using OrbStack. Claude Desktop uses a remotely hosted language model; no cloud-hosted observability backend or external measurement hardware is required.
 
 ## Project objectives
 
 - Instrument a Java application with OpenTelemetry.
-- Measure application-level resource demand using RETIT.
+- Measure application-level resource demand using the RETIT Java Agent Extension.
 - Collect Kubernetes resource and simulated energy telemetry using Kepler.
-- Collect host CPU power readings using macOS powermetrics.
-- Introduce carbon intensity scenarios.
+- Collect host CPU power readings using macOS `powermetrics`.
+- Introduce controlled carbon-intensity scenarios.
 - Compare baseline and optimized Java implementations.
-- Expose observability data to an AI agent through MCP.
-- Integrate existing observability skills with sustainability-specific knowledge.
-- Evaluate the reliability of AI-assisted carbon analysis.
+- Expose observability data to an AI agent through the VictoriaMetrics MCP server.
+- Combine observability query guidance with sustainability-specific agent knowledge.
+- Evaluate the reliability and limitations of AI-assisted carbon analysis.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    Java["Java Application<br/>OpenTelemetry + RETIT"]
+    Java["Java application<br/>OpenTelemetry + RETIT"]
     K8s["Kubernetes / OrbStack"]
-    Kepler["Kepler<br/>Simulated energy metrics"]
+    Kepler["Kepler<br/>simulated energy metrics"]
     Agent["vmagent"]
     OTel["OpenTelemetry Collector"]
     Power["macOS powermetrics"]
-    Python["Python Power Collector"]
-    Carbon["Synthetic Carbon Intensity"]
+    Python["Python power collector"]
+    Carbon["Synthetic carbon intensity"]
     Auth["VMAuth"]
     VM["VictoriaMetrics"]
     VL["VictoriaLogs"]
     VT["VictoriaTraces"]
-    MCP["VictoriaMetrics MCP Server"]
+    MCP["VictoriaMetrics MCP server"]
     Claude["Claude Desktop"]
     QuerySkill["victoriametrics-query"]
     CarbonSkill["carbon-aware-java"]
@@ -63,8 +61,10 @@ flowchart TD
 
 ## Technology stack
 
-| Component | Technology / Version |
-|---|---|
+The validated reference versions are recorded in [`versions.env`](versions.env).
+
+| Component | Reference version |
+|---|---:|
 | Hardware | Apple M4, 24 GB RAM |
 | Local infrastructure | OrbStack |
 | Kubernetes | v1.33.5 |
@@ -73,20 +73,18 @@ flowchart TD
 | OpenTelemetry Java Agent | 2.34.0 |
 | OpenTelemetry Collector Contrib | 0.167.0 |
 | RETIT Java Agent Extension | 0.1.5-beta |
-| Kepler | Helm chart 0.14.3 |
+| Kepler Helm chart / application | 0.14.3 |
 | VictoriaMetrics | v1.158.0 |
 | vmagent | v1.158.0 |
 | VMAuth | v1.158.0 |
 | VictoriaLogs | v1.56.0 |
 | VictoriaTraces | v0.13.0 |
-| VictoriaMetrics MCP Server | v1.23.0 |
+| VictoriaMetrics MCP server | v1.23.0 |
 | AI agent client | Claude Desktop |
-| Power collection | macOS powermetrics and Python |
+| Power collection | macOS `powermetrics` and Python |
 | Carbon intensity | Synthetic scenarios |
 
-The telemetry infrastructure and MCP server run locally. Claude Desktop uses a remotely hosted language model.
-
-No separate Prometheus server, Grafana instance or locally hosted LLM is required.
+No separate Prometheus server, Grafana instance or locally hosted LLM is required. The current agent workflow queries VictoriaMetrics metrics through MCP; direct Logs and Traces querying through MCP has not been validated.
 
 ## Repository structure
 
@@ -94,11 +92,18 @@ No separate Prometheus server, Grafana instance or locally hosted LLM is require
 .
 ├── README.md
 ├── LICENSE
+├── versions.env
 ├── java-app/
+│   ├── Dockerfile
+│   ├── pom.xml
+│   └── agents/                 # downloaded JARs; not committed
 ├── kubernetes/
 │   ├── java-app.yaml
 │   ├── kepler-values.yaml
-│   └── vmagent.yaml
+│   ├── vmagent.yaml
+│   ├── images.lock
+│   └── charts/
+│       └── kepler-helm-0.14.3.tgz
 ├── power-metrics/
 │   └── power_collector.py
 ├── carbon-intensity/
@@ -112,16 +117,29 @@ No separate Prometheus server, Grafana instance or locally hosted LLM is require
 │   ├── data/
 │   ├── findings/
 │   └── results/
-│       └── baseline-vs-optimized/
 ├── mcp/
 │   └── README.md
-└── skills/
-    ├── README.md
-    └── carbon-aware-java/
-        ├── SKILL.md
-        └── agents/
-            └── openai.yaml
+├── skills/
+│   ├── README.md
+│   └── carbon-aware-java/
+│       ├── SKILL.md
+│       └── agents/
+│           └── openai.yaml
+├── demo/
+│   ├── README.md
+│   ├── stage-runbook.md
+│   ├── preflight.sh
+│   ├── start.sh
+│   ├── status.sh
+│   ├── run.sh
+│   ├── prompts.sh
+│   └── stop.sh
+└── docs/
+    ├── dependencies.md
+    └── upgrade-validation.md
 ```
+
+The `demo/runtime/` directory is created locally by the scripts and should not be committed. It contains temporary logs, PID files, generated prompts and per-run results.
 
 ## Implementation roadmap
 
@@ -134,49 +152,30 @@ No separate Prometheus server, Grafana instance or locally hosted LLM is require
 | 5 | AI agent integration via MCP | Completed |
 | 6 | VictoriaMetrics skills and carbon-aware agent knowledge | Completed |
 | 7 | End-to-end agent validation | Completed |
+| 8 | Version inventory and upgrade guidance | Completed |
+| 9 | Reproducible conference demo automation | Implemented; see validation notes |
 
 ## Phase 1 — Observability and energy telemetry
 
-The observability backend is based on the VictoriaStack reference architecture.
+The observability backend is based on the [VictoriaStack reference architecture](https://github.com/VictoriaMetrics/VictoriaStack).
 
-The local deployment includes:
+The local deployment includes VictoriaMetrics, VictoriaLogs, VictoriaTraces, VMAuth, the OpenTelemetry Collector and vmagent for scraping Kepler metrics.
 
-- VictoriaMetrics for metrics.
-- VictoriaLogs for logs.
-- VictoriaTraces for distributed traces.
-- VMAuth for routing telemetry.
-- OpenTelemetry Collector for OTLP ingestion.
-- vmagent for scraping Kepler metrics.
+**Reference VictoriaStack commit:** `7e42e8123126c589847498dbb4e7af944b6fabec`.
 
-Upstream repository:
-
-https://github.com/VictoriaMetrics/VictoriaStack
-
-Reference commit:
-
-`7e42e8123126c589847498dbb4e7af944b6fabec`
-
-Locally adapted VictoriaStack configuration files are excluded from this repository pending clarification of upstream licensing.
+Locally adapted VictoriaStack configuration files are not distributed in this repository pending clarification of upstream licensing. Fresh-clone setup therefore requires a separate VictoriaStack checkout and the local configuration described in [`docs/dependencies.md`](docs/dependencies.md).
 
 ### Kepler
 
-Kepler provides Kubernetes resource and energy-related telemetry.
+Kepler provides Kubernetes resource and energy-related telemetry. The reference setup uses Kepler 0.14.3 and packages the official Helm chart locally at `kubernetes/charts/kepler-helm-0.14.3.tgz`.
 
-Because the local Kubernetes environment runs inside OrbStack on Apple Silicon, direct access to supported hardware energy sensors has not been validated.
+Because the local Kubernetes environment runs inside OrbStack on Apple Silicon, access to supported hardware energy sensors has not been validated. Kepler therefore uses its fake energy meter. Its energy metrics are labelled `energy_source="fake"`.
 
-Kepler therefore uses its fake energy meter.
-
-All Kepler energy metrics are explicitly labelled:
-
-```text
-energy_source="fake"
-```
-
-These metrics demonstrate the Kubernetes energy telemetry pipeline but are not used to calculate actual energy consumption or carbon emissions.
+These metrics demonstrate the Kubernetes energy telemetry pipeline. They are simulated and are not used to calculate measured energy consumption or carbon emissions.
 
 ### macOS power collection
 
-A Python collector reads native macOS powermetrics output and publishes power and derived cumulative CPU energy metrics to VictoriaMetrics.
+A Python collector reads native macOS `powermetrics` output and publishes power and derived cumulative CPU energy metrics to VictoriaMetrics.
 
 Available metrics include:
 
@@ -190,7 +189,7 @@ macos_cpu_energy_joules_total
 
 Cumulative CPU energy is calculated by multiplying each CPU power reading by its sampling interval and accumulating the resulting energy values.
 
-These measurements describe the host CPU, not an individual application, container or Kubernetes pod.
+These measurements describe the host CPU, not an individual application, container or Kubernetes pod. The collector requires administrator authorization.
 
 ## Phase 2 — Java application instrumentation
 
@@ -198,21 +197,14 @@ The Spring Boot application exposes two implementations of the same transaction 
 
 | Endpoint | Implementation |
 |---|---|
-| POST /api/report/baseline | Parses the JSON payload multiple times and performs separate aggregation operations |
-| POST /api/report/optimized | Parses the JSON payload once and combines aggregation operations |
+| `POST /api/report/baseline` | Parses the JSON payload multiple times and performs separate aggregation operations |
+| `POST /api/report/optimized` | Parses the JSON payload once and combines aggregation operations |
 
 Both implementations return identical functional results.
 
 ### OpenTelemetry instrumentation
 
-The application uses the OpenTelemetry Java Agent and custom spans to expose:
-
-- HTTP request duration and count.
-- JVM CPU consumption.
-- JVM memory utilization.
-- Garbage collection activity.
-- Distributed traces.
-- Application processing spans.
+The application uses the OpenTelemetry Java Agent and custom spans to expose HTTP request duration and count, JVM CPU consumption, JVM memory utilization, garbage collection activity, distributed traces and application processing spans.
 
 ### RETIT instrumentation
 
@@ -224,69 +216,49 @@ io.retit.resource.demand.memory.bytes
 io.retit.emissions.java.process.cpu.time
 ```
 
-These metrics allow us to compare instrumented request CPU demand, heap allocation and JVM process CPU consumption.
+These metrics allow comparison of instrumented request CPU demand, heap allocation and JVM process CPU consumption.
 
-Heap allocation represents allocated bytes, not retained memory.
-
-Request-level CPU measurements do not necessarily capture work performed by other threads.
+Heap allocation represents allocated bytes, not retained memory. Request-level CPU measurements have thread-level measurement boundaries and do not necessarily capture work performed by other threads.
 
 ## Phase 3 — Carbon intensity scenarios
 
 The project uses four synthetic carbon intensity scenarios.
 
-| Scenario | Carbon intensity (gCO2e/kWh) |
+| Scenario | Carbon intensity (gCO₂e/kWh) |
 |---|---:|
-| low_carbon | 50 |
-| medium_carbon | 250 |
-| high_carbon | 500 |
-| very_high_carbon | 800 |
+| `low_carbon` | 50 |
+| `medium_carbon` | 250 |
+| `high_carbon` | 500 |
+| `very_high_carbon` | 800 |
 
-The carbon intensity publisher exposes these scenarios through:
-
-```text
-carbon_intensity_gco2e_per_kwh
-```
-
-All scenarios are labelled:
-
-```text
-source="synthetic"
-```
-
-They are controlled experimental inputs rather than real-time electricity grid measurements.
+The carbon intensity publisher exposes `carbon_intensity_gco2e_per_kwh`. All scenarios are labelled `source="synthetic"`. They are controlled experimental inputs rather than real-time electricity grid measurements.
 
 ### Operational carbon estimation
 
-Operational carbon emissions can be estimated using:
+Operational emissions can be estimated using:
 
 ```text
 O = E × I
 ```
 
-Where:
-
-- E is energy consumption in kWh.
-- I is carbon intensity in gCO2e/kWh.
-- O is estimated operational emissions in gCO2e.
+Where `E` is energy consumption in kWh, `I` is carbon intensity in gCO₂e/kWh and `O` is estimated operational emissions in gCO₂e.
 
 For energy expressed in joules and emissions expressed in milligrams:
 
 ```text
-O (mgCO2e) = E (J) × I (gCO2e/kWh) / 3600
+O (mgCO₂e) = E (J) × I (gCO₂e/kWh) / 3600
 ```
 
-These estimates apply to the measured host CPU energy boundary.
-
-They do not represent the Java application's actual carbon footprint.
+These estimates apply to the measured host CPU energy boundary. They do not represent the Java application's actual carbon footprint.
 
 ## Phase 4 — Resource efficiency experiments
 
-Six validated experiments were conducted to compare the baseline and optimized implementations.
+Six controlled experiments were conducted: three baseline runs and three optimized runs.
 
 ### Experimental configuration
 
 | Parameter | Value |
-|---|---|
+|---|---:|
 | Baseline runs | 3 |
 | Optimized runs | 3 |
 | Transactions per request | 10,000 |
@@ -319,52 +291,37 @@ Median values across three runs per implementation:
 
 Based on median host CPU energy consumption:
 
-| Carbon intensity (gCO2e/kWh) | Baseline (mgCO2e) | Optimized (mgCO2e) |
+| Carbon intensity (gCO₂e/kWh) | Baseline (mgCO₂e) | Optimized (mgCO₂e) |
 |---:|---:|---:|
 | 50 | 1.651 | 1.123 |
 | 250 | 8.255 | 5.613 |
 | 500 | 16.510 | 11.225 |
 | 800 | 26.416 | 17.960 |
 
-The optimized implementation demonstrated lower application resource demand and lower observed host CPU energy consumption during these experiments.
+The optimized implementation demonstrated lower application resource demand and lower observed host CPU energy consumption during these experiments. The host energy difference cannot be attributed exclusively to the Java application.
 
-The host energy difference cannot be attributed exclusively to the Java application.
-
-Detailed findings:
-
-[Baseline vs. optimized experiments](experiments/findings/01-baseline-vs-optimized.md)
+Detailed findings: [`experiments/findings/01-baseline-vs-optimized.md`](experiments/findings/01-baseline-vs-optimized.md).
 
 ## Phase 5 — AI agent integration via MCP
 
-The VictoriaMetrics MCP Server connects Claude Desktop to the existing local VictoriaMetrics instance.
+The VictoriaMetrics MCP server connects Claude Desktop to the existing local VictoriaMetrics instance.
 
 ```mermaid
 flowchart LR
-    User["User"] <--> Claude["Claude Desktop"]
-    Claude <-->|MCP / stdio| MCP["VictoriaMetrics MCP Server"]
+    User <--> Claude["Claude Desktop"]
+    Claude <-->|MCP / stdio| MCP["VictoriaMetrics MCP server"]
     MCP <-->|MetricsQL / HTTP API| VM["VictoriaMetrics"]
 ```
 
 No additional telemetry backend is required.
 
-### Validation
-
-The agent successfully demonstrated:
-
-- MetricsQL query execution.
-- Independent metric discovery.
-- Historical telemetry retrieval.
-- Experimental result reconstruction.
-- Operational carbon estimation.
-- Identification of synthetic and simulated telemetry.
-- Recognition of measurement and attribution limitations.
-- Understanding of the distinction between operational carbon estimation and a complete SCI calculation.
+The agent successfully demonstrated MetricsQL query execution, independent metric discovery, historical telemetry retrieval, experimental result reconstruction, operational carbon estimation, identification of synthetic and simulated telemetry, recognition of measurement and attribution limitations, and understanding of the distinction between operational carbon estimation and a complete SCI calculation.
 
 ### Metric discovery
 
-Without being provided metric names, the agent discovered 90 metrics.
+Without being provided metric names, the agent discovered 90 metric names.
 
-| Telemetry category | Metrics discovered |
+| Telemetry category | Names discovered |
 |---|---:|
 | OpenTelemetry HTTP and JVM | 17 |
 | RETIT | 3 |
@@ -389,15 +346,13 @@ The agent retrieved historical telemetry for the first baseline and optimized ex
 
 These values matched the independently collected experimental results within rounding precision.
 
-The agent selected a different JVM CPU metric from the original experiment methodology, producing a small discrepancy in the optimized run.
-
-This illustrates the importance of consistent metric selection and authoritative metric semantics.
+The agent selected a different JVM CPU metric from the original experiment methodology, producing a small discrepancy in the optimized run. This illustrates the importance of consistent metric selection and authoritative metric semantics.
 
 ### AI-assisted carbon estimation
 
 Without being given the carbon estimation formula, the agent calculated:
 
-| Carbon intensity (gCO2e/kWh) | Baseline (mgCO2e) | Optimized (mgCO2e) |
+| Carbon intensity (gCO₂e/kWh) | Baseline (mgCO₂e) | Optimized (mgCO₂e) |
 |---:|---:|---:|
 | 50 | 1.705 | 1.222 |
 | 250 | 8.526 | 6.108 |
@@ -406,32 +361,7 @@ Without being given the carbon estimation formula, the agent calculated:
 
 These results represent the first experimental pair rather than the median across all six experiments.
 
-The agent correctly identified that:
-
-- Host CPU energy cannot be directly attributed to the Java application.
-- Kepler energy metrics are simulated.
-- Carbon intensity values are synthetic.
-- The available telemetry cannot establish the application's actual carbon footprint or full SCI score.
-
-### Lessons learned
-
-Access to observability data does not automatically guarantee correct interpretation.
-
-The validation identified several areas requiring additional domain-specific knowledge:
-
-- Metric semantics and authoritative units.
-- Counter snapshots and reset detection.
-- Consistent unit conversions.
-- Historical measurement windows.
-- Energy attribution and measurement boundaries.
-- Distinguishing measured, derived, simulated and synthetic data.
-- Operational carbon estimation versus full SCI calculation.
-
-Direct logs and traces access through MCP has not been validated. The current carbon-aware workflow uses metrics.
-
-Detailed installation, configuration and validation:
-
-[MCP integration documentation](mcp/README.md)
+The agent correctly identified that host CPU energy cannot be directly attributed to the Java application, Kepler energy metrics are simulated, carbon intensity values are synthetic, and the available telemetry cannot establish the application's actual carbon footprint or full SCI score.
 
 ## Phase 6 — Observability and carbon-aware skills
 
@@ -446,7 +376,7 @@ The upstream [VictoriaMetrics skills](https://github.com/VictoriaMetrics/skills)
 
 The custom [carbon-aware Java skill](skills/carbon-aware-java/SKILL.md) contains methodology and interpretation guidance, not experimental results. It distinguishes measured, derived, simulated and synthetic data and guides the agent toward evidence-based conclusions.
 
-Both skills were successfully loaded together when explicitly requested. No additional telemetry backend or local model was required.
+Both skills were successfully loaded together when explicitly requested. Automatic selection of the custom skill was also demonstrated with a natural-language developer question. Automatic selection of both skills together was not demonstrated.
 
 See [skill installation and validation](skills/README.md).
 
@@ -456,7 +386,7 @@ A new Claude conversation was started with a natural developer question, without
 
 > I've optimized my Java application to reduce unnecessary processing and memory allocation. Can you investigate whether my changes actually made the application more sustainable, using the available observability data?
 
-The agent automatically selected `carbon-aware-java` and queried VictoriaMetrics through MCP. Automatic selection of both skills was not demonstrated; explicit selection of both had already been validated.
+The agent automatically selected `carbon-aware-java` and queried VictoriaMetrics through MCP.
 
 ### Independent analysis versus controlled experiments
 
@@ -469,7 +399,7 @@ The agent identified six workload bursts from request counters. Its inferred win
 | JVM process CPU per request | -45.5% | -46.6% |
 | Host CPU energy per request | -32.0% | approximately -23% |
 
-The controlled runs used 1,000 successful requests each. The agent incorrectly inferred time-limited workloads from the broader traffic windows. Its estimates are exploratory, not replacements for the archived controlled results. The JVM and host energy exploratory comparisons also used fewer runs than the controlled comparison.
+The controlled runs used 1,000 successful requests each. The agent incorrectly inferred time-limited workloads from the broader traffic windows. Its estimates are exploratory, not replacements for the archived controlled results.
 
 ### Scientific reasoning
 
@@ -483,183 +413,83 @@ In a follow-up question, the agent verified that synthetic intensity remained co
 | Synthetic | Four carbon intensity scenarios |
 | Hypothetical | Operational emissions calculated from host CPU energy and synthetic intensity |
 
-The agent correctly rejected unsupported application-level attribution. Its exploratory host power windows were close to background power; this does not invalidate the observed host energy differences in the controlled experiments, but neither comparison establishes application-specific energy savings.
-
-Remaining interpretation caveats include distinguishing simulated Kepler energy from CPU-time metrics, treating negative idle-adjusted estimates as evidence of unreliable attribution rather than negative physical energy, and recognizing that a validated estimation model can support energy attribution without direct per-container sensors.
+The agent correctly rejected unsupported application-level attribution. Remaining interpretation caveats include distinguishing simulated Kepler energy from CPU-time metrics, treating negative idle-adjusted estimates as evidence of unreliable attribution rather than negative physical energy, and recognizing that a validated estimation model can support energy attribution without necessarily requiring direct per-container sensors.
 
 ### On-demand dashboard generation
 
-The agent also generated a visual dashboard from its exploratory telemetry analysis, including resource comparisons, host power, an idle reference, hypothetical emissions scenarios and measurement limitations. No Grafana deployment was required.
+The agent generated a visual dashboard from its exploratory telemetry analysis, including resource comparisons, host power, an idle reference, hypothetical emissions scenarios and measurement limitations. No Grafana deployment was required.
 
 ### Outcome
 
-The end-to-end metrics workflow was validated: a developer can ask a sustainability question, retrieve telemetry through MCP, apply domain-specific guidance and obtain an evidence-based analysis or visual summary. The agent still needs authoritative experiment metadata for exact reconstruction and human review of scientific conclusions.
+The end-to-end metrics workflow was validated: a developer can ask a sustainability question, retrieve telemetry through MCP, apply domain-specific guidance and obtain an evidence-based analysis or visual summary.
 
-The conference demo can use fresh telemetry or transparently present archived experiment results. Historical telemetry is retained for seven days; archived result files are not automatically accessible to the agent through the metrics MCP connection.
+The agent still needs authoritative experiment metadata for exact reconstruction and human review of scientific conclusions.
 
-## Running the lab
+Historical telemetry is retained for seven days in the reference environment. Archived result files are preserved independently; they are not automatically accessible to the agent through the metrics MCP connection.
 
-### Prerequisites
+## Phase 8 — Version management and reproducibility
 
-- macOS on Apple Silicon.
-- OrbStack with Kubernetes enabled.
-- Docker and Docker Compose.
-- kubectl and Helm.
-- Java 17 and Maven.
-- Python 3.
-- Claude Desktop for the MCP integration.
+The project maintains a pinned reference environment rather than automatically upgrading dependencies.
 
-### 1. Start the observability backend
+- [`versions.env`](versions.env) records reference component versions and experiment parameters.
+- [`kubernetes/images.lock`](kubernetes/images.lock) records inspected image references and local identifiers.
+- [`kubernetes/charts/kepler-helm-0.14.3.tgz`](kubernetes/charts/kepler-helm-0.14.3.tgz) contains the official Kepler chart used by the reference setup.
+- [`docs/dependencies.md`](docs/dependencies.md) documents external artifacts, checksums and VictoriaStack requirements.
+- [`docs/upgrade-validation.md`](docs/upgrade-validation.md) describes the upgrade and regression-validation process.
 
-Use the upstream VictoriaStack reference architecture with local configuration adaptations.
+Image digests and local image IDs describe the inspected reference environment. A locally built Java image ID is machine-specific; a fresh installation must rebuild the image. See the dependency documentation for the distinction between a pinned reference environment and a portable offline installation.
 
-The lab expects the following endpoints:
+## Phase 9 — Reproducible conference demo
 
-| Service | Endpoint |
+The `demo/` directory contains scripts and instructions for running the reference workflow:
+
+| Script | Purpose |
 |---|---|
-| VictoriaMetrics | http://127.0.0.1:8428 |
-| VMAuth | http://127.0.0.1:8427 |
-| VictoriaLogs | http://127.0.0.1:9428 |
-| VictoriaTraces | http://127.0.0.1:10428 |
-| OTLP HTTP receiver | http://127.0.0.1:4318 |
+| `preflight.sh` | Checks local prerequisites, versions, chart checksum and required images |
+| `start.sh` | Starts VictoriaStack, installs Kepler from the local chart, restores vmagent and Java, and starts telemetry publishers |
+| `status.sh` | Checks endpoints, Kubernetes workloads, managed processes and telemetry freshness |
+| `run.sh` | Executes baseline and optimized fixed-work workloads and collects enriched telemetry |
+| `prompts.sh` | Generates timestamp-aware prompts for the AI investigation and dashboard |
+| `stop.sh` | Stops managed processes and lab services while preserving experiment results and VictoriaStack storage |
 
-Kubernetes workloads reach the host endpoints through `host.internal`.
+Start with [`demo/README.md`](demo/README.md). The conference execution sequence and fallback plan are in [`demo/stage-runbook.md`](demo/stage-runbook.md).
 
-The locally adapted VictoriaStack configuration is not currently distributed with this repository.
+### Reference workflow
 
-### 2. Deploy Kepler and vmagent
-
-```bash
-helm upgrade --install kepler \
-  oci://quay.io/sustainable-computing-io/charts/kepler \
-  --version 0.14.3 \
-  --namespace kepler \
-  --create-namespace \
-  --kube-context orbstack \
-  -f kubernetes/kepler-values.yaml
-
-kubectl --context orbstack apply \
-  -f kubernetes/vmagent.yaml
-```
-
-### 3. Start the host power collector
-
-In a separate terminal:
+After obtaining the external dependencies described in [`docs/dependencies.md`](docs/dependencies.md), run from the repository root:
 
 ```bash
-cd power-metrics
-
-sudo "$(command -v python3)" -u power_collector.py
+cd demo
+./preflight.sh
+./start.sh
+./status.sh
 ```
 
-### 4. Start the carbon intensity publisher
-
-In a separate terminal:
+Execute a fresh baseline-versus-optimized comparison:
 
 ```bash
-cd carbon-intensity
-
-python3 -u carbon_publisher.py
+./run.sh
 ```
 
-### 5. Build the Java application
+The script uses the reference workload defaults recorded in `versions.env`, validates request accounting and telemetry, and creates a timestamped run directory under `demo/runtime/runs/`.
 
-Download the OpenTelemetry Java Agent and RETIT extension from their respective upstream release repositories.
-
-Place the binaries under:
-
-```text
-java-app/agents/opentelemetry-javaagent.jar
-java-app/agents/retit-extension.jar
-```
-
-Build the application and container image:
+Generate prompts for a completed run:
 
 ```bash
-cd java-app
-
-mvn clean package
-
-docker --context orbstack build \
-  --platform linux/arm64 \
-  -t carbon-aware-java:0.1.0 .
+./prompts.sh RUN_ID
 ```
 
-### 6. Deploy the application
+Use the generated prompts in Claude Desktop with the configured VictoriaMetrics MCP server and the two skills. The prompts provide exact experiment timestamps so the agent does not need to infer workload windows from unrelated traffic.
 
-From the repository root:
+Shut down the lab:
 
 ```bash
-kubectl --context orbstack create namespace green-java \
-  --dry-run=client -o yaml | kubectl --context orbstack apply -f -
-
-kubectl --context orbstack apply \
-  -f kubernetes/java-app.yaml
-
-kubectl --context orbstack -n green-java \
-  set env deployment/carbon-aware-java \
-  OTEL_METRIC_EXPORT_INTERVAL=1000
-
-kubectl --context orbstack -n green-java \
-  rollout status deployment/carbon-aware-java
+./stop.sh
 ```
 
-Expose the application locally:
+The scripts were developed and exercised on the reference Apple Silicon/OrbStack environment. Shell syntax and the reference startup, status, workload, prompt-generation and shutdown paths were tested during development. A fresh-clone installation on an unrelated machine has not been independently validated. The local VictoriaStack configuration and Java instrumentation JARs must be obtained separately.
 
-```bash
-kubectl --context orbstack -n green-java \
-  port-forward svc/carbon-aware-java 8080:8080
-```
-
-### 7. Generate the experimental dataset
-
-```bash
-cd experiments
-
-python3 generate_dataset.py --count 10000 --seed 42
-```
-
-### 8. Run the experiments
-
-```bash
-python3 run_workload.py \
-  --mode baseline \
-  --count 10000 \
-  --seed 42 \
-  --warmup 30 \
-  --requests 1000
-```
-
-```bash
-python3 run_workload.py \
-  --mode optimized \
-  --count 10000 \
-  --seed 42 \
-  --warmup 30 \
-  --requests 1000
-```
-
-Allow telemetry export to complete before collecting the corresponding measurements.
-
-```bash
-python3 collect_telemetry.py path/to/result-file.json
-```
-
-Repeat each implementation three times for comparison with the published experimental findings.
-
-### 9. Configure the MCP server
-
-Follow the instructions in:
-
-[MCP integration documentation](mcp/README.md)
-
-Once connected, Claude Desktop can discover metrics, execute MetricsQL queries and retrieve historical telemetry from the local VictoriaMetrics instance.
-
-### 10. Install the agent skills
-
-Follow [skill installation and validation](skills/README.md) to package and upload the upstream query skill and the custom carbon-aware Java skill into Claude Desktop.
-
-Start a new conversation and ask the natural-language question in Phase 7. For formal comparisons, supply the exact run start, end and telemetry-ready timestamps and expected request count from the experiment result files.
+The conference runbook recommends prestarting and validating the environment before going on stage. The fallback is to use archived experiment results, a dashboard export and a recorded agent interaction, clearly identifying them as historical rather than live results.
 
 ## Example MetricsQL queries
 
@@ -734,19 +564,15 @@ O = E × I
 
 Where:
 
-- O is operational emissions.
-- M is allocated embodied emissions.
-- R is the functional unit.
-- E is energy consumption.
-- I is carbon intensity.
+- `O` is operational emissions.
+- `M` is allocated embodied emissions.
+- `R` is the functional unit.
+- `E` is energy consumption.
+- `I` is carbon intensity.
 
 This project explores operational carbon estimation and resource efficiency using requests as a functional unit.
 
-A complete application-level SCI calculation is not currently supported because:
-
-- Application-specific energy attribution has not been established.
-- Carbon intensity values are synthetic.
-- Embodied emissions are not included.
+A complete application-level SCI calculation is not currently supported because application-specific energy attribution has not been established, carbon intensity values are synthetic, and embodied emissions are not included.
 
 A defensible energy estimation and allocation methodology could address the energy attribution limitation without necessarily requiring direct per-container energy sensors.
 
@@ -762,13 +588,13 @@ A defensible energy estimation and allocation methodology could address the ener
 - Instrumentation overhead has not been independently quantified.
 - Experimental results are preliminary and should not be generalized to production environments.
 - Historical counter snapshots have sampling and export timing limitations.
-- Historical telemetry is subject to the local backend's seven-day retention period.
-- Published experiment result files preserve the validated findings independently of telemetry retention.
+- Published experiment result files preserve validated findings independently of telemetry retention.
 - MCP access and skill instructions do not guarantee correct metric interpretation.
 - Inferred workload windows can include warm-up and idle periods; use recorded experiment metadata for formal comparisons.
 - Disabling selected MCP tools does not establish a strict read-only security boundary.
 - The AI agent uses a remotely hosted language model.
 - A complete application-level SCI score is outside the current measurement capabilities.
+- The reference setup depends on external VictoriaStack configuration and downloaded Java agent artifacts; see `docs/dependencies.md`.
 
 ## Related projects
 
