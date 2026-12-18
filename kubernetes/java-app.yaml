@@ -1,0 +1,76 @@
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: carbon-aware-java
+  namespace: green-java
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: carbon-aware-java
+  template:
+    metadata:
+      labels:
+        app: carbon-aware-java
+    spec:
+      containers:
+        - name: java-app
+          image: carbon-aware-java:0.1.0
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8080
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "2"
+              memory: "1Gi"
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: "-Xms128m -Xmx512m"
+            - name: OTEL_SERVICE_NAME
+              value: carbon-aware-java
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: "service.namespace=green-java,service.version=0.1.0,deployment.environment.name=kubernetes"
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: "http://host.internal:4318"
+            - name: OTEL_EXPORTER_OTLP_PROTOCOL
+              value: http/protobuf
+            - name: OTEL_METRICS_EXPORTER
+              value: otlp
+            - name: OTEL_TRACES_EXPORTER
+              value: otlp
+            - name: OTEL_LOGS_EXPORTER
+              value: otlp
+            - name: OTEL_METRIC_EXPORT_INTERVAL
+              value: "10000"
+            - name: OTEL_TRACES_SAMPLER
+              value: always_on
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: carbon-aware-java
+  namespace: green-java
+spec:
+  selector:
+    app: carbon-aware-java
+  ports:
+    - port: 8080
+      targetPort: 8080
+  type: ClusterIP
+

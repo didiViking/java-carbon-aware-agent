@@ -1,0 +1,7 @@
+[
+  {"category": "electronics", "amountCents": 12000},
+  {"category": "books", "amountCents": 2500},
+  {"category": "electronics", "amountCents": 8000},
+  {"category": "clothing", "amountCents": 4500},
+  {"category": "books", "amountCents": 1500}
+]
