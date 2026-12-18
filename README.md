@@ -40,7 +40,8 @@ flowchart TD
     VT["VictoriaTraces"]
     MCP["VictoriaMetrics MCP Server"]
     Claude["Claude Desktop"]
-    Skills["Observability and Carbon-Aware Skills<br/>Planned"]
+    QuerySkill["victoriametrics-query"]
+    CarbonSkill["carbon-aware-java"]
 
     K8s --> Java
     K8s --> Kepler
@@ -56,7 +57,8 @@ flowchart TD
     Auth --> VT
     VM <--> MCP
     MCP <--> Claude
-    Skills -.-> Claude
+    QuerySkill -.-> Claude
+    CarbonSkill -.-> Claude
 ```
 
 ## Technology stack
@@ -111,8 +113,14 @@ No separate Prometheus server, Grafana instance or locally hosted LLM is require
 │   ├── findings/
 │   └── results/
 │       └── baseline-vs-optimized/
-└── mcp/
-    └── README.md
+├── mcp/
+│   └── README.md
+└── skills/
+    ├── README.md
+    └── carbon-aware-java/
+        ├── SKILL.md
+        └── agents/
+            └── openai.yaml
 ```
 
 ## Implementation roadmap
@@ -124,8 +132,8 @@ No separate Prometheus server, Grafana instance or locally hosted LLM is require
 | 3 | Carbon intensity scenarios and operational carbon estimation | Completed |
 | 4 | Resource efficiency experiments | Completed |
 | 5 | AI agent integration via MCP | Completed |
-| 6 | VictoriaMetrics skills and carbon-aware agent knowledge | Next |
-| 7 | End-to-end agent validation and conference demo | Planned |
+| 6 | VictoriaMetrics skills and carbon-aware agent knowledge | Completed |
+| 7 | End-to-end agent validation | Completed |
 
 ## Phase 1 — Observability and energy telemetry
 
@@ -427,45 +435,67 @@ Detailed installation, configuration and validation:
 
 ## Phase 6 — Observability and carbon-aware skills
 
-The next phase will evaluate and integrate existing VictoriaMetrics skills before introducing additional sustainability-specific knowledge.
+The project combines two complementary skills with the existing MCP connection:
 
-Upstream repository:
+| Skill | Responsibility |
+|---|---|
+| `victoriametrics-query` | Metric discovery, MetricsQL query construction and observability analysis |
+| `carbon-aware-java` | Resource demand, energy and carbon semantics, measurement boundaries and SCI interpretation |
 
-https://github.com/VictoriaMetrics/skills
+The upstream [VictoriaMetrics skills](https://github.com/VictoriaMetrics/skills) repository is reused without modification. Its query skill uses curl in its examples; during validation, Claude used it for guidance and executed telemetry queries through MCP instead.
 
-The objective is to reuse existing observability capabilities rather than duplicate them.
+The custom [carbon-aware Java skill](skills/carbon-aware-java/SKILL.md) contains methodology and interpretation guidance, not experimental results. It distinguishes measured, derived, simulated and synthetic data and guides the agent toward evidence-based conclusions.
 
-Complementary carbon-aware guidance will focus on:
+Both skills were successfully loaded together when explicitly requested. No additional telemetry backend or local model was required.
 
-- Energy and carbon metric semantics.
-- Application resource demand versus energy consumption.
-- Counter interpretation and measurement windows.
-- Carbon intensity provenance.
-- Energy and emissions unit conversions.
-- Functional units and normalization.
-- Software Carbon Intensity methodology.
-- Measurement boundaries and attribution.
-- Evidence-based conclusions and uncertainty.
-
-The agent should be able to answer sustainability-related questions without requiring detailed metric names, formulas or measurement instructions in every prompt.
+See [skill installation and validation](skills/README.md).
 
 ## Phase 7 — End-to-end agent validation
 
-The final phase will evaluate the agent against realistic developer questions.
+A new Claude conversation was started with a natural developer question, without naming skills, metrics, formulas, tools or experiment timestamps:
 
-Example questions:
+> I've optimized my Java application to reduce unnecessary processing and memory allocation. Can you investigate whether my changes actually made the application more sustainable, using the available observability data?
 
-- Which Java implementation consumes fewer resources per request?
-- What telemetry supports that conclusion?
-- How does carbon intensity affect estimated operational emissions?
-- Can the available energy measurements be attributed to the Java application?
-- Which measurements are real, derived, simulated or synthetic?
-- Can we calculate a complete SCI score?
-- What additional telemetry would improve the analysis?
+The agent automatically selected `carbon-aware-java` and queried VictoriaMetrics through MCP. Automatic selection of both skills was not demonstrated; explicit selection of both had already been validated.
 
-Agent responses will be compared against the independently validated experimental results.
+### Independent analysis versus controlled experiments
 
-The final demo will focus on both the capabilities and limitations of AI-assisted sustainability analysis.
+The agent identified six workload bursts from request counters. Its inferred windows included warm-up traffic and idle periods and did not reproduce the exact fixed-work experiment boundaries.
+
+| Metric | Controlled experiments | Exploratory agent analysis |
+|---|---:|---:|
+| Request-thread CPU per request | -53.8% | -59.5% |
+| Heap allocation per request | -56.7% | -56.7% |
+| JVM process CPU per request | -45.5% | -46.6% |
+| Host CPU energy per request | -32.0% | approximately -23% |
+
+The controlled runs used 1,000 successful requests each. The agent incorrectly inferred time-limited workloads from the broader traffic windows. Its estimates are exploratory, not replacements for the archived controlled results. The JVM and host energy exploratory comparisons also used fewer runs than the controlled comparison.
+
+### Scientific reasoning
+
+In a follow-up question, the agent verified that synthetic intensity remained constant over its selected windows, calculated hypothetical operational emissions per request, and explained why these figures do not establish an application carbon footprint or a full SCI score.
+
+| Data category | Examples |
+|---|---|
+| Measured telemetry | Host CPU power samples, request CPU time, allocation and HTTP counters |
+| Derived | Integrated host CPU energy, counter deltas, energy per request |
+| Simulated | Kepler energy and power from the fake meter |
+| Synthetic | Four carbon intensity scenarios |
+| Hypothetical | Operational emissions calculated from host CPU energy and synthetic intensity |
+
+The agent correctly rejected unsupported application-level attribution. Its exploratory host power windows were close to background power; this does not invalidate the observed host energy differences in the controlled experiments, but neither comparison establishes application-specific energy savings.
+
+Remaining interpretation caveats include distinguishing simulated Kepler energy from CPU-time metrics, treating negative idle-adjusted estimates as evidence of unreliable attribution rather than negative physical energy, and recognizing that a validated estimation model can support energy attribution without direct per-container sensors.
+
+### On-demand dashboard generation
+
+The agent also generated a visual dashboard from its exploratory telemetry analysis, including resource comparisons, host power, an idle reference, hypothetical emissions scenarios and measurement limitations. No Grafana deployment was required.
+
+### Outcome
+
+The end-to-end metrics workflow was validated: a developer can ask a sustainability question, retrieve telemetry through MCP, apply domain-specific guidance and obtain an evidence-based analysis or visual summary. The agent still needs authoritative experiment metadata for exact reconstruction and human review of scientific conclusions.
+
+The conference demo can use fresh telemetry or transparently present archived experiment results. Historical telemetry is retained for seven days; archived result files are not automatically accessible to the agent through the metrics MCP connection.
 
 ## Running the lab
 
@@ -612,7 +642,7 @@ python3 run_workload.py \
 Allow telemetry export to complete before collecting the corresponding measurements.
 
 ```bash
-python3 collect_telemetry.py <result-file.json>
+python3 collect_telemetry.py path/to/result-file.json
 ```
 
 Repeat each implementation three times for comparison with the published experimental findings.
@@ -624,6 +654,12 @@ Follow the instructions in:
 [MCP integration documentation](mcp/README.md)
 
 Once connected, Claude Desktop can discover metrics, execute MetricsQL queries and retrieve historical telemetry from the local VictoriaMetrics instance.
+
+### 10. Install the agent skills
+
+Follow [skill installation and validation](skills/README.md) to package and upload the upstream query skill and the custom carbon-aware Java skill into Claude Desktop.
+
+Start a new conversation and ask the natural-language question in Phase 7. For formal comparisons, supply the exact run start, end and telemetry-ready timestamps and expected request count from the experiment result files.
 
 ## Example MetricsQL queries
 
@@ -728,7 +764,8 @@ A defensible energy estimation and allocation methodology could address the ener
 - Historical counter snapshots have sampling and export timing limitations.
 - Historical telemetry is subject to the local backend's seven-day retention period.
 - Published experiment result files preserve the validated findings independently of telemetry retention.
-- MCP access does not guarantee correct metric interpretation.
+- MCP access and skill instructions do not guarantee correct metric interpretation.
+- Inferred workload windows can include warm-up and idle periods; use recorded experiment metadata for formal comparisons.
 - Disabling selected MCP tools does not establish a strict read-only security boundary.
 - The AI agent uses a remotely hosted language model.
 - A complete application-level SCI score is outside the current measurement capabilities.
