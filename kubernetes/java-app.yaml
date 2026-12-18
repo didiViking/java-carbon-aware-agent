@@ -45,7 +45,7 @@ spec:
             - name: OTEL_LOGS_EXPORTER
               value: otlp
             - name: OTEL_METRIC_EXPORT_INTERVAL
-              value: "10000"
+              value: "1000"
             - name: OTEL_TRACES_SAMPLER
               value: always_on
           readinessProbe:
