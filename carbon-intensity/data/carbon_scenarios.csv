@@ -1,0 +1,5 @@
+scenario,carbon_intensity_gco2e_per_kwh,source
+low_carbon,50,synthetic
+medium_carbon,250,synthetic
+high_carbon,500,synthetic
+very_high_carbon,800,synthetic

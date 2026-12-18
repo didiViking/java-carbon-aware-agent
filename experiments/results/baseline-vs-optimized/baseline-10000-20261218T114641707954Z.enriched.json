@@ -1,0 +1,67 @@
+{
+  "mode": "baseline",
+  "dataset": "transactions-10000-seed42.json",
+  "dataset_seed": 42,
+  "transactions_per_request": 10000,
+  "workload_type": "fixed_work",
+  "concurrency": 1,
+  "warmup_seconds": 30,
+  "warmup_requests": 2148,
+  "telemetry_wait_seconds": 5,
+  "started_at": "2026-12-18T11:46:23.817505+00:00",
+  "ended_at": "2026-12-18T11:46:36.705045+00:00",
+  "telemetry_ready_at": "2026-12-18T11:46:41.705467+00:00",
+  "duration_seconds": 12.886,
+  "attempted_requests": 1000,
+  "successful_requests": 1000,
+  "failed_requests": 0,
+  "transactions_processed": 10000000,
+  "requests_per_second": 77.602,
+  "transactions_per_second": 776017.914,
+  "experiment_valid": true,
+  "mean_latency_ms": 12.82,
+  "p50_latency_ms": 6.985,
+  "p95_latency_ms": 47.927,
+  "p99_latency_ms": 49.958,
+  "telemetry": {
+    "http_requests": 1000.0,
+    "retit_cpu_ms": 2889.0,
+    "retit_allocated_bytes": 11925505584.0,
+    "jvm_process_cpu_ms": 4000.0,
+    "host_cpu_energy_joules": 118.87026458000037,
+    "host_cpu_average_power_watts": 9.069384615384617,
+    "request_count_match": true,
+    "retit_cpu_ms_per_request": 2.889,
+    "retit_allocated_mib_per_request": 11.373048385620118,
+    "host_cpu_energy_joules_per_transaction": 1.1887026458000036e-05,
+    "host_cpu_energy_kwh": 3.301951793888899e-05
+  },
+  "carbon_scenarios": {
+    "high_carbon": {
+      "carbon_intensity_gco2e_per_kwh": 500.0,
+      "source": "synthetic",
+      "estimated_host_cpu_emissions_gco2e": 0.016509758969444496
+    },
+    "low_carbon": {
+      "carbon_intensity_gco2e_per_kwh": 50.0,
+      "source": "synthetic",
+      "estimated_host_cpu_emissions_gco2e": 0.0016509758969444495
+    },
+    "medium_carbon": {
+      "carbon_intensity_gco2e_per_kwh": 250.0,
+      "source": "synthetic",
+      "estimated_host_cpu_emissions_gco2e": 0.008254879484722248
+    },
+    "very_high_carbon": {
+      "carbon_intensity_gco2e_per_kwh": 800.0,
+      "source": "synthetic",
+      "estimated_host_cpu_emissions_gco2e": 0.026415614351111193
+    }
+  },
+  "telemetry_window_seconds": 12.888,
+  "counter_snapshot_lookback": "5s",
+  "telemetry_status": "request_count_validated",
+  "energy_measurement_scope": "host_cpu",
+  "energy_measurement_status": "approximate",
+  "energy_measurement_source": "powermetrics"
+}
