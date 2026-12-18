@@ -1,0 +1,20 @@
+config:
+  log:
+    level: info
+
+  cpu:
+    preferredMeters: ["fake"]
+
+  experimental:
+    gpu:
+      enabled: false
+
+  exporter:
+    prometheus:
+      enabled: true
+
+serviceMonitor:
+  enabled: false
+
+dashboards:
+  enabled: false

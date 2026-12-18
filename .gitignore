@@ -1,0 +1,42 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Java
+target/
+build/
+.gradle/
+*.class
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# Local data and experiment results
+data/
+vm-data/
+vl-data/
+vt-data/
+results/raw/
+*.log
+
+# Vim
+*.swp
+*.swo
+
+# Pending upstream licensing clarification
+/victoriastack/
