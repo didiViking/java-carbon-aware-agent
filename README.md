@@ -11,7 +11,7 @@ The project investigates how application-level instrumentation, Kubernetes workl
 |---|---|---|
 | 1 | Observability and energy telemetry infrastructure | Implemented and validated |
 | 2 | Java application, OpenTelemetry and RETIT instrumentation | Implemented and validated |
-| 3 | Carbon intensity integration | Planned |
+| 3 | Carbon intensity integration | Implemented and validated |
 | 4 | Controlled performance, energy and carbon experiments | Planned |
 | 5 | MCP server and AI agent integration | Planned |
 
@@ -623,6 +623,87 @@ These attributes provide additional visibility into CPU time and heap allocation
 
 Garbage collection spans have also been observed in the tested environment.
 
+
+## Carbon intensity integration
+
+The project uses reproducible synthetic carbon intensity
+scenarios to investigate how electricity carbon intensity
+affects estimated operational emissions.
+
+| Scenario | Carbon intensity (gCO2e/kWh) |
+|---|---:|
+| Low carbon | 50 |
+| Medium carbon | 250 |
+| High carbon | 500 |
+| Very high carbon | 800 |
+
+These values are synthetic and do not represent actual
+regional electricity grid measurements.
+
+### Start the carbon intensity publisher
+
+From the repository root:
+
+```bash
+cd carbon-intensity
+
+python3 -u carbon_publisher.py
+```
+
+The publisher reads `data/carbon_scenarios.csv` and sends
+carbon intensity metrics to VictoriaMetrics through VMAuth
+every 15 seconds.
+
+No external API or additional Python dependencies are required.
+
+### Operational carbon estimation
+
+Operational carbon emissions are estimated using:
+
+O = (E / 3,600,000) × I
+
+Where:
+
+- O is estimated operational emissions in gCO2e.
+- E is CPU energy consumption in joules.
+- I is carbon intensity in gCO2e/kWh.
+
+Example MetricsQL query for estimated host CPU operational
+emissions over a rolling five-minute window:
+
+```promql
+carbon_intensity_gco2e_per_kwh{source="synthetic"}
+*
+scalar(
+  increase(
+    macos_cpu_energy_joules_total{
+      source="powermetrics",
+      scope="host",
+      host="apple-m4"
+    }[5m]
+  ) / 3600000
+)
+```
+
+The same energy consumption results in 16 times more
+estimated operational emissions under the very-high-carbon
+scenario than under the low-carbon scenario.
+
+Additional reusable queries are available in
+[carbon-intensity/queries.md](carbon-intensity/queries.md).
+
+### Measurement limitations
+
+The current calculations estimate host CPU operational
+emissions under synthetic electricity scenarios.
+
+They do not represent the Java application's individual
+carbon footprint or a complete Software Carbon Intensity
+(SCI) score.
+
+Kepler's synthetic energy metrics are excluded from
+carbon calculations.
+
 ## Measurement model
 
 The architecture combines three complementary measurement layers.
@@ -730,10 +811,10 @@ helm uninstall kepler \
 
 ### Phase 3 — Carbon intensity integration
 
-- [ ] Reproducible carbon intensity dataset
-- [ ] Carbon intensity ingestion
-- [ ] Operational carbon estimation
-- [ ] Explicit measurement boundaries and data provenance
+- [x] Reproducible carbon intensity dataset
+- [x] Carbon intensity ingestion
+- [x] Operational carbon estimation
+- [x] Explicit measurement boundaries and data provenance
 
 ### Phase 4 — Controlled experiments
 
